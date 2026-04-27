@@ -94,8 +94,29 @@ export function createUI(eventBus, gameService, rootEl) {
     //   - Build the nested .card-inner, .card-back, .card-front, <span>.
     //   - Set the span's textContent to card.symbol.
     //   - Return the button element.
+    const button = document.createElement('button');
+    button.classList.add('card');
+    button.setAttribute('data-card-id', card.id);
+    button.setAttribute('type', 'button');
 
-  }
+    const innerCard = document.createElement('div');
+    innerCard.classList.add('card-inner');
+
+    const cardBack = document.createElement('div');
+    cardBack.classList.add('card-face', 'card-back');
+    const cardFront = document.createElement('div');
+    cardFront.classList.add('card-face', 'card-front');
+
+    const span = document.createElement('span');
+    span.textContent = card.symbol;
+
+    cardFront.appendChild(span);
+    innerCard.appendChild(cardBack);
+    innerCard.appendChild(cardFront);
+    button.appendChild(innerCard);
+
+    return button;
+}
 
   /**
    * Replace the board's contents with freshly rendered cards.
@@ -107,7 +128,13 @@ export function createUI(eventBus, gameService, rootEl) {
     //   - For each card, build its element and append.
     //   - For performance, build into a DocumentFragment first, then
     //     append the fragment once.
+    els.board.replaceChildren();
 
+    let fragment = new DocumentFragment();
+    cards.forEach(card => {
+      fragment.appendChild(buildCardElement(card));
+    });
+    els.board.append(fragment);
   }
 
   /**
@@ -118,24 +145,27 @@ export function createUI(eventBus, gameService, rootEl) {
     //   - Set moves display to "0".
     //   - Set timer display to "0:00".
     //   - Set matched display to `0 / ${totalPairs}`.
-
+    els.moves.textContent = "0";
+    els.timer.textContent = "0:00";
+    els.matched.textContent = `0 / ${totalPairs}`;
   }
 
   function updateMoves(moves) {
     // TODO (4): set els.moves.textContent to moves (coerced to string).
-
+    els.moves.textContent = moves;
   }
 
   function updateTimer(elapsedSeconds) {
     // TODO (5): set els.timer.textContent using formatTime(elapsedSeconds).
-
+    els.timer.textContent = formatTime(elapsedSeconds);
   }
 
   function updateMatchedCount(matchedCardCount) {
     // TODO (6):
     //   - matchedCardCount is CARDS matched, not pairs. Divide by 2.
     //   - Set els.matched.textContent to `${pairs} / ${TOTAL_PAIRS}`.
-
+    const pairs = matchedCardCount / 2;
+    els.matched.textContent = `${pairs} / ${TOTAL_PAIRS}`;
   }
 
   /**
@@ -146,7 +176,10 @@ export function createUI(eventBus, gameService, rootEl) {
     //   - Query els.board for `[data-card-id="${cardId}"]`.
     //   - If found, add the 'is-flipped' class.
     //   - Guard against missing nodes (don't throw if the element is gone).
-
+    const query = els.board.querySelector(`[data-card-id="${cardId}"]`);
+    if (query) {
+      query.classList.add('is-flipped');
+    } 
   }
 
   /**
@@ -156,7 +189,10 @@ export function createUI(eventBus, gameService, rootEl) {
   function markCardsMatched(firstId, secondId) {
     // TODO (8): add 'is-matched' class to both cards' elements.
     //           (They already have 'is-flipped' from the earlier event.)
-
+    const firstCard = els.board.querySelector(`[data-card-id="${firstId}"]`);
+    const secondCard = els.board.querySelector(`[data-card-id="${secondId}"]`);
+    firstCard.classList.add('is-matched');
+    secondCard. classList.add('is-matched');
   }
 
   /**
@@ -165,7 +201,11 @@ export function createUI(eventBus, gameService, rootEl) {
    */
   function flipCardsFaceDown(firstId, secondId) {
     // TODO (9): remove 'is-flipped' from both card elements.
-
+    const firstCard = els.board.querySelector(`[data-card-id="${firstId}"]`);
+    const secondCard = els.board.querySelector(`[data-card-id="${secondId}"]`);
+    
+    firstCard.classList.remove('is-flipped');
+    secondCard.classList.remove('is-flipped');
   }
 
   function showWinOverlay(moves, elapsedSeconds) {
@@ -174,13 +214,18 @@ export function createUI(eventBus, gameService, rootEl) {
     //   - Set els.winTime.textContent to formatTime(elapsedSeconds).
     //   - Add 'is-visible' class to els.winOverlay.
     //   - Set aria-hidden="false" on els.winOverlay.
-
+    els.winMoves.textContent = moves;
+    els.winTime.textContent = formatTime(elapsedSeconds);
+    els.winOverlay.classList.add('is-visible');
+    els.winOverlay.setAttribute('aria-hidden', 'false');
   }
 
   function hideWinOverlay() {
     // TODO (11):
     //   - Remove 'is-visible' class from els.winOverlay.
     //   - Set aria-hidden="true" on els.winOverlay.
+    els.winOverlay.classList.remove('is-visible')
+    els.winOverlay.setAttribute('aria-hidden', 'true');
 
   }
 
@@ -201,12 +246,18 @@ export function createUI(eventBus, gameService, rootEl) {
     //
     //   DO NOT check any game rules here. The service decides whether
     //   a flip is valid. The UI just forwards the intent.
+    const ancestorCard = domEvent.target.closest('.card');
 
+    if (!ancestorCard) return; 
+    else {
+      let id = Number(ancestorCard.getAttribute('data-card-id'));
+      gameService.flipCard(id);
+    }
   }
 
   function onRestartClick() {
     // TODO (13): call gameService.restart().
-
+    gameService.restart();
   }
 
   // -------------------------------------------------------------------------
@@ -232,7 +283,26 @@ export function createUI(eventBus, gameService, rootEl) {
     //
     //   For 'game:matchFailed', remember to setTimeout the flip-back
     //   by FLIP_BACK_DELAY_MS before calling flipCardsFaceDown.
-
+    subscribe('game:started', ({ cards, totalPairs }) => {
+      renderBoard(cards);
+      resetHud(totalPairs);
+      hideWinOverlay();
+    });
+  
+    subscribe('game:cardFlipped', ({ cardId }) => flipCardFaceUp(cardId));
+  
+    subscribe('game:matchFound', ({ firstId, secondId, matchedCount }) => {
+      markCardsMatched(firstId, secondId);
+      updateMatchedCount(matchedCount);
+    });
+  
+    subscribe('game:matchFailed', ({ firstId, secondId }) => {
+      setTimeout(() => flipCardsFaceDown(firstId, secondId), FLIP_BACK_DELAY_MS);
+    });
+  
+    subscribe('game:moveCountChanged', ({ moves }) => updateMoves(moves));
+    subscribe('game:timerTick', ({ elapsedSeconds }) => updateTimer(elapsedSeconds));
+    subscribe('game:won', ({ moves, elapsedSeconds }) => showWinOverlay(moves, elapsedSeconds));
   }
 
   // -------------------------------------------------------------------------
