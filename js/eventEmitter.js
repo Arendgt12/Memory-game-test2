@@ -38,7 +38,7 @@
 export function createEventEmitter() {
   // TODO (1): create the private listeners store here.
   //           It should be an object mapping event name → array of listeners.
-
+    const listenerStore = {};
 
   function on(eventName, listener) {
     // TODO (2):
@@ -46,7 +46,15 @@ export function createEventEmitter() {
     //   - Push `listener` into that array.
     //   - Validate that `listener` is a function; otherwise throw a
     //     TypeError with a clear message (fail loud, fail early).
+    if (typeof listener !== 'function') {
+      throw new TypeError("listener parameter must be of type function not: " + typeof listener);
+    }
 
+    if (!listenerStore[eventName]) {
+      listenerStore[eventName] = [];
+    }
+
+    listenerStore[eventName].push(listener);
   }
 
   function off(eventName, listener) {
@@ -55,7 +63,13 @@ export function createEventEmitter() {
     //   - Otherwise remove ONLY the matching listener reference.
     //   - Do not mutate the array in place in a way that breaks a
     //     concurrent `emit` iteration — filter into a new array instead.
-
+    if (!listenerStore[eventName]) {
+      return;
+    } 
+    
+    listenerStore[eventName] = listenerStore[eventName].filter(
+      (item) => item !== listener
+    );
   }
 
   function emit(eventName, payload) {
@@ -64,9 +78,19 @@ export function createEventEmitter() {
     //   - Otherwise call every listener with `payload`.
     //   - Wrap each call in a try/catch so one bad listener does not
     //     break the others. Log errors with console.error.
+    if (!listenerStore[eventName]) {
+      return;
+    } 
 
+    listenerStore[eventName].forEach(listener => {
+      try {
+        listener(payload);
+      } 
+      catch(err) {
+        console.error("Listener error:", err, listener);
+      }
+    });
   }
-
   // Public interface — factory return value. Notice how the internal
   // store is not exposed; it is sealed inside this closure.
   return Object.freeze({ on, off, emit });
